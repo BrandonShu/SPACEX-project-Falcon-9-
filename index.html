@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Falcon 9 Reusability</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;500;600;700&family=Barlow:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one 1920x1080 cinematic stage scaled to fit; canvas FX layer (rockets, flame, smoke) flies over the slides; HUD floats above the smoke. Single dark look by design. */
+:root{
+  --void:#000000;
+  --ink:#f3f5f8;
+  --mist:#b9c0c9;
+  --steel:#7d8590;
+  --line:rgba(243,245,248,.16);
+  --ice:#9cc2ff;
+  --flame:#ff8a3d;
+  --f-disp:'Barlow Condensed','Arial Narrow','Helvetica Neue',sans-serif;
+  --f-body:'Barlow','Helvetica Neue',Arial,sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+  color-scheme:dark;
+}
+html,body{height:100%;background:var(--void);color:var(--ink);overflow:hidden}
+body{font-family:var(--f-body);-webkit-font-smoothing:antialiased}
+#sky,#fx{position:fixed;inset:0;width:100%;height:100%;display:block}
+#sky{z-index:0}
+#world{position:fixed;inset:0;z-index:1;will-change:transform}
+#fx{z-index:2;pointer-events:none}
+#stage,#hud{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:50% 50%}
+#hudLayer{position:fixed;inset:0;z-index:3;pointer-events:none}
+.slide{position:absolute;inset:0;visibility:hidden;overflow:hidden}
+.slide.active{visibility:visible}
+.wrap{position:absolute;left:140px;right:140px;top:120px;bottom:140px}
+
+/* type */
+.eb{font:500 20px/1 var(--f-mono);letter-spacing:.32em;text-transform:uppercase;color:var(--steel)}
+.ttl{font-family:var(--f-disp);font-weight:600;text-transform:uppercase;line-height:.88;letter-spacing:.015em;font-size:118px;margin:22px 0 0;text-wrap:balance}
+.lede{font:300 32px/1.38 var(--f-body);color:var(--ink);max-width:880px;margin:0}
+.p{font:400 24px/1.48 var(--f-body);color:var(--mist);margin:0}
+.k{font:600 34px/1.05 var(--f-disp);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);margin:0}
+.tag{font:500 16px/1 var(--f-mono);letter-spacing:.28em;text-transform:uppercase;color:var(--ice)}
+.num{font-variant-numeric:tabular-nums}
+.rule{height:1px;background:var(--line);transform-origin:left center}
+ul.l{list-style:none;margin:0;padding:0;display:grid;gap:22px}
+ul.l li{font:400 24px/1.42 var(--f-body);color:var(--mist);padding-top:18px;border-top:1px solid var(--line)}
+ul.l li b{display:block;font:600 27px/1.1 var(--f-disp);letter-spacing:.05em;text-transform:uppercase;color:var(--ink);margin-bottom:6px}
+.ghost{position:absolute;right:-30px;bottom:-90px;font:700 400px/1 var(--f-disp);text-transform:uppercase;color:transparent;-webkit-text-stroke:1.5px rgba(243,245,248,.035);white-space:nowrap;pointer-events:none}
+
+/* entrances */
+.rv,.ttl{opacity:0}
+.slide.in .rv{animation:rv 1.25s cubic-bezier(.16,.84,.24,1) both;animation-delay:calc(var(--i,0) * 110ms + 260ms)}
+.slide.in .ttl{animation:ttl 1.7s cubic-bezier(.16,.84,.24,1) both .05s}
+.slide.in .rule{animation:rule 1.5s cubic-bezier(.7,0,.2,1) both .35s}
+.slide.in .ghost{animation:ghost 26s linear both}
+.slide.in::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,var(--ice),transparent);box-shadow:0 0 30px 6px rgba(156,194,255,.35);animation:scan 1.3s cubic-bezier(.6,0,.3,1) both .1s;pointer-events:none}
+@keyframes rv{from{opacity:0;transform:translate3d(0,50px,0);filter:blur(14px)}to{opacity:1;transform:none;filter:none}}
+@keyframes ttl{0%{opacity:0;letter-spacing:.45em;filter:blur(22px);transform:scale(1.06)}55%{opacity:1}100%{opacity:1;letter-spacing:.015em;filter:none;transform:none}}
+@keyframes rule{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes ghost{from{transform:translateX(120px);opacity:0}8%{opacity:1}to{transform:translateX(-260px);opacity:1}}
+@keyframes scan{from{transform:translateY(0);opacity:1}to{transform:translateY(1080px);opacity:0}}
+
+/* draw-on SVG strokes */
+.draw{stroke-dasharray:var(--len,2000);stroke-dashoffset:var(--len,2000)}
+.slide.in .draw{animation:draw 1.8s cubic-bezier(.6,0,.2,1) forwards;animation-delay:calc(var(--i,0) * 120ms + 300ms)}
+@keyframes draw{to{stroke-dashoffset:0}}
+
+/* title slide */
+.horizon{position:absolute;left:-10%;right:-10%;bottom:-760px;height:900px;border-radius:50%;background:radial-gradient(ellipse at 50% 0%,rgba(120,170,255,.28),rgba(40,70,140,.10) 30%,transparent 60%);box-shadow:0 -2px 60px rgba(120,170,255,.18)}
+.pad{position:absolute;left:1340px;width:320px;top:1000px;height:80px;background:linear-gradient(#15171a,#050506);border-top:1px solid rgba(243,245,248,.35)}
+.pad::before{content:"";position:absolute;left:120px;width:80px;top:-14px;height:14px;background:#1d2024;border:1px solid rgba(243,245,248,.18);border-bottom:0}
+.team{display:flex;flex-wrap:wrap;gap:14px 34px;font:500 30px/1 var(--f-disp);letter-spacing:.14em;text-transform:uppercase}
+.meta{font:400 18px/1.7 var(--f-mono);letter-spacing:.12em;color:var(--steel);text-transform:uppercase}
+.blink{font:500 18px/1 var(--f-mono);letter-spacing:.3em;color:var(--ice);text-transform:uppercase;animation:blink 1.6s ease-in-out infinite}
+@keyframes blink{50%{opacity:.25}}
+
+/* problem flows */
+.flow{display:flex;align-items:center;gap:22px}
+.node{display:grid;justify-items:center;gap:14px;width:190px;text-align:center}
+.node .cap{font:500 15px/1.35 var(--f-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--mist)}
+.icon{height:120px;display:grid;place-items:end center}
+.arrow{flex:1;height:1px;background:var(--line);position:relative;min-width:40px;margin-bottom:46px}
+.arrow::after{content:"";position:absolute;right:0;top:-5px;border:5px solid transparent;border-left:9px solid var(--steel);border-right:0}
+
+/* anatomy */
+.seg{transition:filter .25s,opacity .25s}
+.anat.hover .seg{opacity:.35}
+.anat.hover .seg.hl{opacity:1;filter:drop-shadow(0 0 14px rgba(156,194,255,.9))}
+.lab{position:absolute;width:520px;cursor:default}
+.lab .k{font-size:29px;transition:color .2s}
+.lab .p{font-size:20px;line-height:1.4;margin-top:6px}
+.lab:hover .k{color:var(--ice)}
+.lab.l{text-align:right}
+
+/* flight profile */
+.pt{position:absolute;width:390px}
+.pt .k{font-size:28px}
+.pt .p{font-size:20px;line-height:1.42;margin-top:6px}
+.pt .tag{display:block;margin-bottom:10px}
+.dot{offset-path:path('M300 960 C330 700 500 520 760 470 C1000 420 1250 330 1620 260');offset-distance:0%;animation:fly 6s cubic-bezier(.5,0,.5,1) infinite 1.5s}
+.dot2{offset-path:path('M760 470 C820 330 980 360 1040 600 S1060 900 1060 960');offset-distance:0%;animation:fly 5s cubic-bezier(.5,0,.6,1) infinite 2.6s}
+@keyframes fly{from{offset-distance:0%;opacity:0}8%{opacity:1}92%{opacity:1}to{offset-distance:100%;opacity:0}}
+
+/* numbers */
+.stats{display:grid;grid-template-columns:repeat(4,1fr)}
+.stat{padding:0 40px;border-left:1px solid var(--line);display:grid;align-content:start;gap:18px}
+.stat:first-child{padding-left:0;border-left:0}
+.big{font:300 150px/.9 var(--f-disp);letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.big small{font-size:.42em;font-weight:500;letter-spacing:.04em;margin-left:4px;color:var(--mist)}
+
+/* grids */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:46px 70px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:70px}
+.blk{display:grid;gap:12px;align-content:start}
+.blk .p{font-size:23px}
+
+/* table */
+table.cmp{border-collapse:collapse;width:100%;font:400 22px/1.35 var(--f-body)}
+.cmp th{font:500 15px/1 var(--f-mono);letter-spacing:.24em;text-transform:uppercase;color:var(--steel);text-align:left;padding:0 18px 16px 0;border-bottom:1px solid rgba(243,245,248,.4)}
+.cmp td{padding:15px 18px 15px 0;border-bottom:1px solid var(--line);color:var(--mist);vertical-align:top}
+.cmp td:first-child{font:600 23px/1.2 var(--f-disp);letter-spacing:.05em;text-transform:uppercase;color:var(--ink);width:250px}
+.cmp td.up{color:var(--ink)}
+
+.chip{display:inline-block;font:600 40px/1.15 var(--f-disp);letter-spacing:.04em;text-transform:uppercase}
+.who li{font:600 44px/1.1 var(--f-disp)!important;letter-spacing:.03em;text-transform:uppercase;color:var(--ink)!important}
+
+.cite{display:grid;gap:26px;max-width:1500px}
+.cite p{font:400 22px/1.5 var(--f-body);color:var(--mist);margin:0;padding-left:60px;text-indent:-60px}
+.cite a{color:var(--ice);text-decoration:none;border-bottom:1px solid rgba(156,194,255,.35);word-break:break-all}
+.cite a:hover{border-bottom-color:var(--ice)}
+.cite a:focus-visible,button:focus-visible{outline:2px solid var(--ice);outline-offset:4px}
+
+/* HUD */
+.hud-top{position:absolute;left:60px;right:60px;top:40px;display:flex;justify-content:space-between;font:500 15px/1 var(--f-mono);letter-spacing:.3em;text-transform:uppercase;color:var(--steel)}
+.hud-top b{color:var(--ink);font-weight:500}
+.hud-bot{position:absolute;left:60px;right:60px;bottom:40px;display:flex;align-items:center;gap:30px}
+.track{flex:1;height:2px;background:rgba(243,245,248,.12);position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);transition:width 1.2s cubic-bezier(.6,0,.2,1)}
+.track s{position:absolute;top:-5px;width:1px;height:12px;background:rgba(243,245,248,.3)}
+.btns{display:flex;gap:10px;pointer-events:auto}
+.btns button{background:transparent;color:var(--mist);border:1px solid rgba(243,245,248,.22);font:500 14px/1 var(--f-mono);letter-spacing:.2em;text-transform:uppercase;height:44px;min-width:44px;padding:0 16px;cursor:pointer;transition:color .2s,border-color .2s,background .2s}
+.btns button:hover{color:var(--void);background:var(--ink);border-color:var(--ink)}
+#cap{position:absolute;left:0;right:0;top:118px;text-align:center;font:500 22px/1 var(--f-mono);letter-spacing:.5em;text-transform:uppercase;color:var(--ink);text-shadow:0 0 18px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.9)}
+#count{position:absolute;left:0;right:0;top:330px;text-align:center;font:300 300px/1 var(--f-disp);color:var(--ink);opacity:0;text-shadow:0 0 60px rgba(0,0,0,.8)}
+#count.go{animation:cnt .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes cnt{from{opacity:0;transform:scale(1.6);filter:blur(16px)}30%{opacity:1;filter:none}to{opacity:0;transform:scale(.9)}}
+.bar{position:fixed;left:0;right:0;height:0;background:#000;z-index:4;transition:height .7s cubic-bezier(.7,0,.2,1)}
+#barT{top:0}#barB{bottom:0}
+.bars-on .bar{height:9vh}
+#notes{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(900px,calc(100% - 32px));z-index:5;background:rgba(8,9,11,.92);border:1px solid rgba(243,245,248,.2);padding:18px 22px;font:400 16px/1.55 var(--f-body);color:var(--mist);backdrop-filter:blur(8px)}
+#notes .tag{font-size:12px;display:block;margin-bottom:8px}
+/* edit mode */
+body.editing [data-e]{outline:1px dashed rgba(156,194,255,.45);outline-offset:6px;cursor:text}
+body.editing [data-e]:hover{outline-color:rgba(156,194,255,.9)}
+body.editing [data-e]:focus{outline:2px solid var(--ice);background:rgba(156,194,255,.07)}
+body.editing #notesTxt{outline:1px dashed rgba(156,194,255,.45);outline-offset:4px;cursor:text}
+#bEdit[aria-pressed="true"]{background:var(--ice);color:var(--void);border-color:var(--ice)}
+#edStatus{font:500 13px/1 var(--f-mono);letter-spacing:.16em;text-transform:uppercase;color:var(--steel);white-space:nowrap}
+#edStatus.on{color:var(--ice)}
+#edHint{position:absolute;left:0;right:0;top:80px;text-align:center;font:500 15px/1 var(--f-mono);letter-spacing:.22em;text-transform:uppercase;color:var(--ice)}
+#edHint.err{left:360px;right:360px;top:72px;padding:16px 20px;background:#2a0d08;border:1px solid var(--flame);color:#ffd9c7;letter-spacing:.08em;line-height:1.4;text-transform:none;font-size:20px}
+@media (prefers-reduced-motion:reduce){.slide.in .rv,.slide.in .ttl,.slide.in .rule,.slide.in .draw{animation-duration:.01s!important;animation-delay:0s!important}.slide.in::after,.dot,.dot2,.blink{animation:none}}
+</style>
+</head>
+<body>
+
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="world">
+<div id="stage">
+
+<!-- 0 TITLE -->
+<section class="slide" data-name="Liftoff" data-notes="Introduce the team and the topic: SpaceX’s reusable Falcon 9 booster, an engineering advancement that changed how rockets are paid for. Press Space to launch.">
+  <div class="horizon"></div>
+  <div class="pad"></div>
+  <div class="wrap" style="right:760px">
+    <div class="eb rv" style="--i:0">Engineering Advancement Report · SpaceX</div>
+    <h1 class="ttl" style="font-size:170px;margin-top:34px">Reusable<br>Rocket<br>Technology</h1>
+    <div class="rule" style="margin:46px 0 40px;width:620px"></div>
+    <div class="team rv" style="--i:3"><span>Brandon</span><span>Jaylen</span><span>William</span><span>Krish</span></div>
+    <div class="meta rv" style="--i:4;margin-top:30px">Methodologies in Science and Engineering<br>Dr. Shah · Period 6 · November 20, 2026</div>
+    <div class="blink rv" style="--i:6;margin-top:70px">Press space to launch</div>
+  </div>
+</section>
+
+<!-- 1 PROBLEM -->
+<section class="slide" data-name="Problem" data-notes="Two problems. Money: every launch threw away the booster, even though those parts could be reused. Technology: before September 2011 the tools to reuse rocket thrusters did not exist.">
+  <div class="ghost">Problem</div>
+  <div class="wrap">
+    <div class="eb rv">01 — Problem statement</div>
+    <h2 class="ttl">One launch,<br>one rocket lost</h2>
+    <div style="display:grid;grid-template-columns:640px 1fr;gap:110px;margin-top:56px">
+      <div style="display:grid;gap:44px;align-content:start">
+        <div class="blk rv" style="--i:2"><span class="tag">Profit lost</span><p class="k">A new booster every launch</p><p class="p">Wasting a thruster every time a rocket launches is a massive waste of money. Those parts could be reused, saving both materials and profit.</p></div>
+        <div class="blk rv" style="--i:3"><span class="tag">Technology gap</span><p class="k">Before September 2011</p><p class="p">The technology needed to reuse the thrusters on a rocket was not available.</p></div>
+      </div>
+      <div style="display:grid;gap:38px;align-content:start">
+        <div class="rv" style="--i:4">
+          <div class="tag" style="color:var(--flame);margin-bottom:18px">Expendable</div>
+          <div class="flow">
+            <div class="node"><div class="icon"><img data-rocket="full" alt="" style="height:120px"></div><div class="cap">Launch</div></div>
+            <div class="arrow"></div>
+            <div class="node"><div class="icon"><svg width="128" height="120" viewBox="0 0 160 150"><g transform="rotate(62 80 70)"><rect x="70" y="10" width="20" height="110" fill="#d9dce1"/><rect x="70" y="10" width="20" height="22" fill="#222"/></g><path d="M10 128 q15 -10 30 0 t30 0 t30 0 t30 0 t30 0" fill="none" stroke="#7d8590" stroke-width="2"/><path d="M10 142 q15 -10 30 0 t30 0 t30 0 t30 0 t30 0" fill="none" stroke="#4b5159" stroke-width="2"/></svg></div><div class="cap">Booster lost</div></div>
+            <div class="arrow"></div>
+            <div class="node"><div class="icon"><svg width="42" height="120" viewBox="0 0 60 170"><path d="M30 4 C42 18 46 34 46 50 L46 166 L14 166 L14 50 C14 34 18 18 30 4Z" fill="none" stroke="#7d8590" stroke-width="2" stroke-dasharray="6 6"/></svg></div><div class="cap">Build a new one</div></div>
+          </div>
+        </div>
+        <div class="rule"></div>
+        <div class="rv" style="--i:5">
+          <div class="tag" style="margin-bottom:18px">Reusable</div>
+          <div class="flow">
+            <div class="node"><div class="icon"><img data-rocket="full" alt="" style="height:120px"></div><div class="cap">Launch</div></div>
+            <div class="arrow"></div>
+            <div class="node"><div class="icon"><img data-rocket="legs" alt="" style="height:110px"></div><div class="cap">Booster lands</div></div>
+            <div class="arrow"></div>
+            <div class="node"><div class="icon"><svg width="110" height="110" viewBox="0 0 150 150"><path d="M118 52 A50 50 0 1 0 122 92" fill="none" stroke="#9cc2ff" stroke-width="3"/><path d="M108 40 L120 54 L134 42" fill="none" stroke="#9cc2ff" stroke-width="3"/></svg></div><div class="cap">Fly it again</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 ANATOMY -->
+<section class="slide" data-name="Anatomy" data-notes="Walk top to bottom. Fairing protects the payload from pressure and heat. The spacecraft sits on the payload attach fitting; a spin table can rotate it before separation. Guidance electronics steer. The first stage holds fuel (kerosene) and oxidizer (liquid oxygen), joined by the centerbody; the interstage links the stages. Hover any label to highlight the part.">
+  <div class="wrap" style="inset:96px 140px auto 140px">
+    <div class="eb rv">02 — Technical description</div>
+    <h2 class="ttl" style="font-size:80px;margin-top:16px">Anatomy of Falcon 9</h2>
+  </div>
+  <p class="p rv" style="--i:1;position:absolute;left:1160px;top:118px;width:620px">A two-stage launch vehicle that carries spacecraft and other payloads into orbit. Every part keeps the rocket stable, provides propulsion, or protects the payload.</p>
+  <svg class="anat" id="anat" width="1920" height="1080" viewBox="0 0 1920 1080" style="position:absolute;inset:0">
+    <defs>
+      <linearGradient id="gw" x1="0" x2="1"><stop offset="0" stop-color="#b9bec5"/><stop offset=".35" stop-color="#ffffff"/><stop offset=".7" stop-color="#e6e9ed"/><stop offset="1" stop-color="#8e949c"/></linearGradient>
+      <linearGradient id="gk" x1="0" x2="1"><stop offset="0" stop-color="#16181b"/><stop offset=".4" stop-color="#3b3f45"/><stop offset="1" stop-color="#0a0b0c"/></linearGradient>
+      <linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#8f7330"/><stop offset=".45" stop-color="#e2c36e"/><stop offset="1" stop-color="#7d6328"/></linearGradient>
+    </defs>
+    <g class="rv" style="--i:1">
+      <path class="seg" data-k="fairing" d="M960 150 C1000 200 1030 280 1030 340 L1030 392 L890 392 L890 340 C890 280 920 200 960 150Z" fill="rgba(243,245,248,.10)" stroke="#f3f5f8" stroke-width="2"/>
+      <rect class="seg" data-k="spacecraft" x="925" y="250" width="70" height="68" fill="url(#gg)"/>
+      <path d="M925 270 H995 M925 290 H995 M945 250 V318 M975 250 V318" stroke="rgba(0,0,0,.25)" stroke-width="1"/>
+      <path class="seg" data-k="paf" d="M935 318 L985 318 L975 344 L945 344Z" fill="#9aa1aa"/>
+      <rect class="seg" data-k="spin" x="928" y="344" width="64" height="11" fill="#3b3f45" stroke="#9cc2ff" stroke-width="1"/>
+      <path d="M890 392 L1030 392 L1020 404 L900 404Z" fill="url(#gw)"/>
+      <g class="seg" data-k="guidance"><rect x="900" y="404" width="120" height="24" fill="#24272c"/><circle cx="930" cy="416" r="3" fill="#9cc2ff"/><circle cx="960" cy="416" r="3" fill="#9cc2ff"/><circle cx="990" cy="416" r="3" fill="#9cc2ff"/></g>
+      <rect class="seg" data-k="stage2" x="900" y="428" width="120" height="132" fill="url(#gw)"/>
+      <g class="seg" data-k="interstage"><rect x="900" y="560" width="120" height="52" fill="url(#gk)"/><rect x="878" y="570" width="22" height="20" fill="#2c2f34" stroke="#555b63"/><rect x="1020" y="570" width="22" height="20" fill="#2c2f34" stroke="#555b63"/></g>
+      <g class="seg" data-k="lox"><rect x="900" y="612" width="120" height="168" fill="url(#gw)"/><rect x="908" y="620" width="104" height="152" rx="30" fill="none" stroke="#9aa1aa" stroke-dasharray="5 5"/><text x="960" y="702" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="15" fill="#5d636c" letter-spacing="3">LOX</text></g>
+      <rect class="seg" data-k="centerbody" x="900" y="780" width="120" height="26" fill="#c9ced5" stroke="#8e949c"/>
+      <g class="seg" data-k="fuel"><rect x="900" y="806" width="120" height="154" fill="url(#gw)"/><rect x="908" y="814" width="104" height="138" rx="30" fill="none" stroke="#9aa1aa" stroke-dasharray="5 5"/><text x="960" y="890" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="15" fill="#5d636c" letter-spacing="3">FUEL</text></g>
+      <g class="seg" data-k="engines"><path d="M900 960 L1020 960 L1014 978 L906 978Z" fill="#1b1d20"/><path d="M912 978 L936 978 L942 1010 L906 1010Z" fill="url(#gk)"/><path d="M948 978 L972 978 L978 1010 L942 1010Z" fill="url(#gk)"/><path d="M984 978 L1008 978 L1014 1010 L978 1010Z" fill="url(#gk)"/></g>
+    </g>
+    <g fill="none" stroke="rgba(243,245,248,.45)" stroke-width="1.2">
+      <path class="draw" style="--i:2;--len:200" d="M898 270 H830 L770 268"/>
+      <path class="draw" style="--i:3;--len:200" d="M925 300 H830 L770 398"/>
+      <path class="draw" style="--i:4;--len:300" d="M935 331 H830 L770 528"/>
+      <path class="draw" style="--i:5;--len:400" d="M928 350 H830 L770 658"/>
+      <path class="draw" style="--i:6;--len:500" d="M900 416 H830 L770 788"/>
+      <path class="draw" style="--i:7;--len:400" d="M1020 494 H1090 L1150 268"/>
+      <path class="draw" style="--i:8;--len:300" d="M1042 580 H1090 L1150 398"/>
+      <path class="draw" style="--i:9;--len:300" d="M1020 696 H1090 L1150 528"/>
+      <path class="draw" style="--i:10;--len:300" d="M1020 793 H1090 L1150 658"/>
+      <path class="draw" style="--i:11;--len:300" d="M1020 883 H1090 L1150 788"/>
+      <path class="draw" style="--i:12;--len:300" d="M1014 995 H1090 L1150 918"/>
+    </g>
+  </svg>
+  <div class="lab l rv" data-k="fairing" style="--i:2;left:240px;top:250px"><p class="k">Payload fairing</p><p class="p">Protective nose cone that shields the spacecraft from extreme pressure and heat during launch.</p></div>
+  <div class="lab l rv" data-k="spacecraft" style="--i:3;left:240px;top:380px"><p class="k">Spacecraft</p><p class="p">The payload being transported into orbit, carried inside the fairing.</p></div>
+  <div class="lab l rv" data-k="paf" style="--i:4;left:240px;top:510px"><p class="k">Payload attach fitting</p><p class="p">Connects the spacecraft to the rocket’s second stage.</p></div>
+  <div class="lab l rv" data-k="spin" style="--i:5;left:240px;top:640px"><p class="k">Spin table</p><p class="p">Rotates the payload before separation to help stabilize it.</p></div>
+  <div class="lab l rv" data-k="guidance" style="--i:6;left:240px;top:770px"><p class="k">Guidance electronics</p><p class="p">Control the rocket’s direction and help it reach its destination.</p></div>
+  <div class="lab rv" data-k="stage2" style="--i:7;left:1160px;top:250px"><p class="k">Second stage</p><p class="p">Ignites after the first stage separates and keeps propelling the spacecraft.</p></div>
+  <div class="lab rv" data-k="interstage" style="--i:8;left:1160px;top:380px"><p class="k">Interstage</p><p class="p">Connects the first and second stages.</p></div>
+  <div class="lab rv" data-k="lox" style="--i:9;left:1160px;top:510px"><p class="k">Oxidizer tank</p><p class="p">Liquid oxygen, so fuel can burn even where there is no air.</p></div>
+  <div class="lab rv" data-k="centerbody" style="--i:10;left:1160px;top:640px"><p class="k">Centerbody</p><p class="p">The section that connects the two tanks.</p></div>
+  <div class="lab rv" data-k="fuel" style="--i:11;left:1160px;top:770px"><p class="k">Fuel tank</p><p class="p">Stores liquid fuel such as kerosene.</p></div>
+  <div class="lab rv" data-k="engines" style="--i:12;left:1160px;top:900px"><p class="k">First stage</p><p class="p">Provides the initial thrust needed for liftoff.</p></div>
+</section>
+
+<!-- 3 FLIGHT PROFILE -->
+<section class="slide" data-name="Flight profile" data-notes="Follow the dot. The first stage lifts off and burns until it runs out of fuel, then separates. The second stage ignites and carries the payload on. Instead of falling into the ocean, the booster uses grid fins, landing legs and saved fuel to fly back to a droneship or land pad.">
+  <div class="ghost">Ascent</div>
+  <svg width="1920" height="1080" viewBox="0 0 1920 1080" style="position:absolute;inset:0">
+    <path d="M-40 990 Q960 930 1960 990" fill="none" stroke="rgba(120,170,255,.35)" stroke-width="2"/>
+    <path class="draw" style="--i:1;--len:1700" d="M300 960 C330 700 500 520 760 470 C1000 420 1250 330 1620 260" fill="none" stroke="#f3f5f8" stroke-width="2.5"/>
+    <path class="draw" style="--i:5;--len:900" d="M760 470 C820 330 980 360 1040 600 S1060 900 1060 960" fill="none" stroke="#9cc2ff" stroke-width="2" stroke-dasharray="8 8"/>
+    <g fill="#000" stroke="#f3f5f8" stroke-width="2">
+      <circle cx="300" cy="960" r="9"/><circle cx="760" cy="470" r="9"/><circle cx="1000" cy="420" r="7"/><circle cx="1620" cy="260" r="9"/>
+    </g>
+    <circle cx="1060" cy="960" r="9" fill="#000" stroke="#9cc2ff" stroke-width="2"/>
+    <rect x="1010" y="966" width="100" height="6" fill="#9cc2ff" opacity=".6"/>
+  </svg>
+  <div class="dot" style="position:absolute;left:0;top:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;box-shadow:0 0 18px 6px rgba(255,170,90,.8)"></div>
+  <div class="dot2" style="position:absolute;left:0;top:0;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#9cc2ff;box-shadow:0 0 14px 4px rgba(156,194,255,.7)"></div>
+  <div class="wrap" style="inset:96px auto auto 140px">
+    <div class="eb rv">03 — How it flies</div>
+    <h2 class="ttl" style="font-size:96px;margin-top:16px">Pad to orbit,<br>and back</h2>
+  </div>
+  <div class="pt rv" style="--i:2;left:420px;top:770px"><span class="tag">Step 1</span><p class="k">Liftoff</p><p class="p">The first stage gives the initial thrust, burning fuel with liquid oxygen.</p></div>
+  <div class="pt rv" style="--i:3;left:600px;top:540px"><span class="tag">Step 2</span><p class="k">Stage separation</p><p class="p">When the first stage runs out of fuel, it separates.</p></div>
+  <div class="pt rv" style="--i:4;left:1170px;top:400px"><span class="tag">Step 3</span><p class="k">Second stage ignition</p><p class="p">The second stage ignites and keeps propelling the spacecraft.</p></div>
+  <div class="pt rv" style="--i:5;left:1420px;top:100px"><span class="tag">Step 4</span><p class="k">Payload delivered</p><p class="p">The fairing has shielded the payload; the spin table steadies it before release.</p></div>
+  <div class="pt rv" style="--i:6;left:1150px;top:720px;width:470px"><span class="tag" style="color:var(--ice)">The reuse loop</span><p class="k">Booster flies home</p><p class="p">Grid fins, landing legs and leftover fuel bring the booster back to a droneship or land pad.</p></div>
+</section>
+
+<!-- 4 BENEFITS -->
+<section class="slide" data-name="Benefits" data-notes="Three kinds of benefit. Social: cheaper space travel, cheaper satellites and so better internet and cell service, less rocket waste. Economic: lower launch costs free budget for other work, and SpaceX now holds over 60% of the global commercial launch market. Environmental: hundreds of tons of material kept out of the ocean, and a cleaner kerosene/liquid-oxygen fuel.">
+  <div class="ghost">Benefit</div>
+  <div class="wrap">
+    <div class="eb rv">04 — Impact analysis · Benefits</div>
+    <h2 class="ttl">What reuse gives back</h2>
+    <div class="g3" style="margin-top:80px">
+      <div class="rv" style="--i:2"><div class="tag" style="margin-bottom:24px">Social</div>
+        <ul class="l">
+          <li><b>Cheaper space travel</b>No new rocket has to be built for each launch.</li>
+          <li><b>Better connection</b>Cheaper satellite launches improve internet and make cellular service less costly.</li>
+          <li><b>Less rocket waste</b>Boosters land and get reused instead of crashing across the planet and orbit.</li>
+        </ul></div>
+      <div class="rv" style="--i:3"><div class="tag" style="margin-bottom:24px">Economic</div>
+        <ul class="l">
+          <li><b>Lower launch cost</b>Savings move budget and attention to other developments and technology.</li>
+          <li><b>Market leader</b>SpaceX captured over 60% of the global commercial launch market, raising its income and stock.</li>
+        </ul></div>
+      <div class="rv" style="--i:4"><div class="tag" style="margin-bottom:24px">Environmental</div>
+        <ul class="l">
+          <li><b>Out of the ocean</b>Reuse keeps hundreds of tons of alloy, carbon composites and other waste from polluting the ocean.</li>
+          <li><b>Cleaner fuel</b>Falcon 9 burns refined kerosene and liquid oxygen, cleaner than traditional rockets.</li>
+        </ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- 5 NUMBERS -->
+<section class="slide" data-name="By the numbers" data-notes="The four numbers to remember: about 75% of the vehicle’s manufacturing cost is no longer rebuilt each flight; over 60% market share; up to 30% less payload when flying reusable; and launch price moved from about $62–67M to about $74M.">
+  <div class="ghost">Data</div>
+  <div class="wrap">
+    <div class="eb rv">05 — By the numbers</div>
+    <h2 class="ttl">The case in four figures</h2>
+    <div class="stats" style="margin-top:110px">
+      <div class="stat rv" style="--i:2"><div class="big"><span class="num" data-to="75" data-pre="~">0</span><small>%</small></div><div class="rule"></div><p class="p">of the vehicle’s manufacturing cost no longer rebuilt for every flight, by reusing the first-stage booster.</p></div>
+      <div class="stat rv" style="--i:3"><div class="big"><span class="num" data-to="60">0</span><small>%+</small></div><div class="rule"></div><p class="p">of the global commercial launch market captured by SpaceX.</p></div>
+      <div class="stat rv" style="--i:4"><div class="big"><span class="num" data-to="30" data-pre="≤">0</span><small>%</small></div><div class="rule"></div><p class="p">less payload capacity than flying Falcon 9 in a fully expendable configuration.</p></div>
+      <div class="stat rv" style="--i:5"><div class="big"><span class="num" data-to="74" data-pre="$">0</span><small>M</small></div><div class="rule"></div><p class="p">approximate Falcon 9 launch price today, up from an estimated $62–67 million.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- 6 LIMITATIONS -->
+<section class="slide" data-name="Limitations" data-notes="Technical: weather (wind, rain, lightning) can push the rocket off its flight path and affect sensors, and every part needs exact measurements, mass and dimensions. Economic: the launch price rose from about $62–67M to about $74M because of hardware changes and inflation, and landing legs and landing parts add cost.">
+  <div class="ghost">Limits</div>
+  <div class="wrap">
+    <div class="eb rv">06 — Impact analysis · Limitations</div>
+    <h2 class="ttl">What still holds it back</h2>
+    <div style="display:grid;grid-template-columns:1fr 600px;gap:110px;margin-top:70px">
+      <div class="g2">
+        <div class="blk rv" style="--i:2"><span class="tag">Technical</span><p class="k">Weather</p><p class="p">High winds, precipitation and lightning can disrupt the flight path and the rocket’s sensors.</p></div>
+        <div class="blk rv" style="--i:3"><span class="tag">Technical</span><p class="k">Extreme precision</p><p class="p">Every part needs exact measurements, mass and dimensions. One small push off course changes the whole trajectory.</p></div>
+        <div class="blk rv" style="--i:4"><span class="tag">Economic</span><p class="k">Rising launch price</p><p class="p">Expensive hardware modifications and inflation pushed the price of a Falcon 9 launch up.</p></div>
+        <div class="blk rv" style="--i:5"><span class="tag">Economic</span><p class="k">Extra hardware</p><p class="p">Landing legs and specialized landing components add a hefty cost to the overall budget.</p></div>
+      </div>
+      <div class="rv" style="--i:6">
+        <div class="tag" style="margin-bottom:16px">Falcon 9 launch price</div>
+        <p class="p" style="font-size:20px;margin-bottom:36px">US dollars, millions</p>
+        <svg width="600" height="300" viewBox="0 0 600 300" role="img" aria-label="Launch price rose from an estimated 62 to 67 million dollars to about 74 million dollars">
+          <g font-family="JetBrains Mono, monospace" font-size="14" fill="#7d8590">
+            <line x1="0" y1="250" x2="600" y2="250" stroke="rgba(243,245,248,.3)"/>
+            <g stroke="rgba(243,245,248,.08)"><line x1="0" y1="20" x2="0" y2="250"/><line x1="150" y1="20" x2="150" y2="250"/><line x1="300" y1="20" x2="300" y2="250"/><line x1="450" y1="20" x2="450" y2="250"/><line x1="600" y1="20" x2="600" y2="250"/></g>
+            <text x="0" y="276">0</text><text x="150" y="276" text-anchor="middle">20</text><text x="300" y="276" text-anchor="middle">40</text><text x="450" y="276" text-anchor="middle">60</text><text x="600" y="276" text-anchor="end">80</text>
+          </g>
+          <text x="0" y="52" font-family="Barlow Condensed, sans-serif" font-size="22" letter-spacing="2" fill="#b9c0c9">EARLIER ESTIMATE</text>
+          <rect x="0" y="64" width="465" height="44" fill="rgba(243,245,248,.25)"/>
+          <rect x="465" y="64" width="37.5" height="44" fill="rgba(243,245,248,.55)"/>
+          <text x="514" y="94" font-family="Barlow Condensed, sans-serif" font-size="26" fill="#f3f5f8">$62–67M</text>
+          <text x="0" y="160" font-family="Barlow Condensed, sans-serif" font-size="22" letter-spacing="2" fill="#b9c0c9">NOW</text>
+          <rect x="0" y="172" width="555" height="44" fill="#f3f5f8"/>
+          <text x="563" y="202" font-family="Barlow Condensed, sans-serif" font-size="26" fill="#f3f5f8" text-anchor="start">~74</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7 ENVIRONMENT & ETHICS -->
+<section class="slide" data-name="Environment & ethics" data-notes="Environmental: nitrogen oxides released high in the atmosphere feed acid rain and ground-level ozone; anomalies, static fires and failed landings scatter concrete, metal debris and flames into habitats. Social and ethical: burning so much propellant creates carbon emissions that affect everyone, and hardware can carry Earth microbes into space.">
+  <div class="ghost">Ethics</div>
+  <div class="wrap">
+    <div class="eb rv">07 — Impact analysis · Environment &amp; ethics</div>
+    <h2 class="ttl">The cost we don’t see</h2>
+    <div class="g2" style="grid-template-columns:repeat(4,1fr);gap:56px;margin-top:70px">
+      <div class="blk rv" style="--i:2"><span class="tag">Atmosphere</span><p class="k">Nitrogen oxides</p><p class="p">Emitted at high altitude during launch, contributing to acid rain and harmful ground-level ozone.</p></div>
+      <div class="blk rv" style="--i:3"><span class="tag">Habitat</span><p class="k">Local damage</p><p class="p">Launch anomalies, static fires and failed landings scatter concrete, metal debris and flames into ecosystems.</p></div>
+      <div class="blk rv" style="--i:4"><span class="tag">Climate equity</span><p class="k">Carbon emissions</p><p class="p">Burning massive amounts of propellant creates atmospheric pollution that affects society as a whole.</p></div>
+      <div class="blk rv" style="--i:5"><span class="tag">Planetary protection</span><p class="k">Contamination</p><p class="p">Germs and microbes from Earth carried on hardware could disrupt or destroy potential alien ecosystems.</p></div>
+    </div>
+    <div class="rule" style="margin-top:80px"></div>
+    <p class="rv" style="--i:7;font:300 52px/1.15 var(--f-disp);letter-spacing:.02em;margin:46px 0 0;max-width:1400px;text-wrap:balance">“We shouldn’t sacrifice society just to make a breakthrough in technology.”</p>
+  </div>
+</section>
+
+<!-- 8 TRADE-OFFS -->
+<section class="slide" data-name="Trade-offs" data-notes="Comparing reusable and expendable: reuse avoids rebuilding about 75% of manufacturing cost and lets launch rates scale, but costs up to 30% of payload, needs inspection and part replacement between flights, and adds failure points during descent and landing. Fuel limits longer journeys, and weather can cause miscalculations and misplaced landing pads.">
+  <div class="ghost">Compare</div>
+  <div class="wrap">
+    <div class="eb rv">08 — Comparative analysis</div>
+    <h2 class="ttl">Reusable vs. expendable</h2>
+    <div style="display:grid;grid-template-columns:1fr 380px;gap:100px;margin-top:56px">
+      <div class="rv" style="--i:2;min-width:0">
+        <table class="cmp">
+          <thead><tr><th></th><th>Reusable Falcon 9</th><th>Expendable</th></tr></thead>
+          <tbody>
+            <tr><td>Rebuild cost</td><td class="up">Skips ~75% of manufacturing cost per flight</td><td>Whole vehicle built every flight</td></tr>
+            <tr><td>Payload</td><td>Up to 30% less (grid fins, legs, reserve fuel)</td><td class="up">Full capacity</td></tr>
+            <tr><td>Launch rate</td><td class="up">Scales far beyond expendable providers</td><td>Traditional launch rate</td></tr>
+            <tr><td>After flight</td><td class="up">Recovered and refurbished</td><td>Burns up or litters the ocean</td></tr>
+            <tr><td>Between flights</td><td>Inspection, testing, part replacement</td><td class="up">No refurbishment</td></tr>
+            <tr><td>Failure points</td><td>Adds entry, descent and landing systems</td><td class="up">Single-use stage, fewer systems</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="rv" style="--i:4">
+        <div class="tag" style="margin-bottom:10px">Payload capacity</div>
+        <p class="p" style="font-size:19px;margin-bottom:30px">Expendable = 100</p>
+        <svg width="380" height="420" viewBox="0 0 380 420" role="img" aria-label="Reusable configuration carries up to 30 percent less payload than expendable">
+          <line x1="0" y1="360" x2="380" y2="360" stroke="rgba(243,245,248,.3)"/>
+          <rect x="30" y="60" width="120" height="300" fill="rgba(243,245,248,.28)"/>
+          <rect x="220" y="150" width="120" height="210" fill="#f3f5f8"/>
+          <rect x="220" y="60" width="120" height="90" fill="none" stroke="#9cc2ff" stroke-dasharray="6 6"/>
+          <text x="280" y="112" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="30" fill="#9cc2ff">−30%</text>
+          <text x="90" y="44" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="30" fill="#f3f5f8">100</text>
+          <text x="280" y="190" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-size="30" fill="#000">≥70</text>
+          <g font-family="JetBrains Mono, monospace" font-size="14" letter-spacing="2" fill="#b9c0c9" text-anchor="middle"><text x="90" y="390">EXPENDABLE</text><text x="280" y="390">REUSABLE</text></g>
+        </svg>
+      </div>
+    </div>
+    <p class="p rv" style="--i:6;margin-top:30px;font-size:21px;max-width:1400px"><span class="tag" style="margin-right:16px">Still limited</span>Fuel capacity limits longer journeys. Weather can lead to miscalculations and misplaced landing pads.</p>
+  </div>
+</section>
+
+<!-- 9 WHO -->
+<section class="slide" data-name="Who gains, who pays" data-notes="Who benefits: rural and remote communities, taxpayers and space agencies, satellite operators, emerging spacefaring nations, because cost per kilogram fell and launches became frequent. Who bears the cost: astronomers, communities near launch sites, low-income regions, competing aerospace workers, because of launch frequency and orbital congestion.">
+  <div class="ghost">People</div>
+  <div class="wrap">
+    <div class="eb rv">09 — Comparative analysis · Stakeholders</div>
+    <h2 class="ttl">Who gains, who pays</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:140px;margin-top:70px">
+      <div class="rv" style="--i:2"><div class="tag" style="margin-bottom:14px">Benefit most</div>
+        <p class="p" style="margin-bottom:30px">Lower cost per kilogram to orbit and far higher launch frequency.</p>
+        <ul class="l who"><li>Rural &amp; remote populations</li><li>Taxpayers &amp; government space agencies</li><li>Commercial satellite operators</li><li>Emerging spacefaring nations</li></ul></div>
+      <div class="rv" style="--i:3"><div class="tag" style="margin-bottom:14px;color:var(--flame)">Bear the burden</div>
+        <p class="p" style="margin-bottom:30px">High launch frequency and orbital congestion create new environmental, economic and scientific challenges.</p>
+        <ul class="l who"><li>Astronomers</li><li>Indigenous &amp; local communities near launch sites</li><li>Low-income populations in developing regions</li><li>Competing aerospace workers</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- 10 SUMMARY -->
+<section class="slide" data-name="Touchdown" data-notes="Wrap up in three lines, then open the floor for questions.">
+  <div class="horizon" style="opacity:.6"></div>
+  <div class="pad"></div>
+  <div class="wrap" style="right:720px">
+    <div class="eb rv">10 — Mission summary</div>
+    <h2 class="ttl" style="font-size:136px">The booster<br>comes home</h2>
+    <div class="rule" style="margin:50px 0 40px"></div>
+    <ul class="l" style="max-width:900px">
+      <li class="rv" style="--i:3"><b>It works</b>Reusing the first stage avoids rebuilding ~75% of the vehicle and lets launch frequency scale.</li>
+      <li class="rv" style="--i:4"><b>It costs</b>Up to 30% of payload, refurbishment between flights, and new failure points.</li>
+      <li class="rv" style="--i:5"><b>It raises questions</b>Emissions, local ecosystems, orbital congestion and planetary protection.</li>
+    </ul>
+    <p class="rv" style="--i:7;font:600 64px/1 var(--f-disp);letter-spacing:.24em;margin:56px 0 0">QUESTIONS?</p>
+  </div>
+</section>
+
+<!-- 11 SOURCES -->
+<section class="slide" data-name="Sources" data-notes="Sources used for this report.">
+  <div class="wrap">
+    <div class="eb rv">Works cited</div>
+    <h2 class="ttl" style="font-size:96px">Sources</h2>
+    <div class="rule" style="margin:40px 0 50px"></div>
+    <div class="cite">
+      <p class="rv" style="--i:2">SpaceX. “Falcon 9.” <i>SpaceX</i>, <a href="https://www.spacex.com/vehicles/falcon-9" target="_blank" rel="noopener">www.spacex.com/vehicles/falcon-9</a>. Accessed 19 Nov. 2026.</p>
+      <p class="rv" style="--i:3">Berger, Eric. <i>Reentry: SpaceX, Elon Musk, and the Reusable Rockets That Launched a Second Space Age.</i> BenBella Books, 2024. Perlego, <a href="https://www.perlego.com/book/5402070/reentry-spacex-elon-musk-and-the-reusable-rockets-that-launched-a-second-space-age-pdf" target="_blank" rel="noopener">www.perlego.com/book/5402070/reentry-spacex-elon-musk-and-the-reusable-rockets-that-launched-a-second-space-age-pdf</a>.</p>
+      <p class="rv" style="--i:4">Global Aerospace Editorial Team. “How Fully Reusable Rockets Are Transforming Spaceflight.” <i>Global Aerospace</i>, 21 Nov. 2024, <a href="https://www.global-aero.com/how-fully-reusable-rockets-are-transforming-spaceflight/" target="_blank" rel="noopener">www.global-aero.com/how-fully-reusable-rockets-are-transforming-spaceflight/</a>. Accessed 5 Nov. 2026.</p>
+      <p class="rv" style="--i:5">SpaceX. “Starship.” <i>SpaceX</i>, <a href="https://www.spacex.com/vehicles/starship" target="_blank" rel="noopener">www.spacex.com/vehicles/starship</a>. Accessed 19 Nov. 2026.</p>
+      <p class="rv" style="--i:6">SpaceX Stock Review. “SpaceX vs NASA: Structural Design Approaches.” <i>SpaceX Stock Review</i>, 17 July 2025, <a href="https://spacexstock.com/spacex-vs-nasa-structural-design-approaches" target="_blank" rel="noopener">spacexstock.com/spacex-vs-nasa-structural-design-approaches</a>.</p>
+    </div>
+  </div>
+</section>
+
+</div>
+<canvas id="fx" aria-hidden="true"></canvas>
+</div>
+
+<div id="hudLayer">
+  <div id="hud">
+    <div class="hud-top"><span>SpaceX · <b>Falcon 9</b> · Reusable rocket technology</span><span><b id="hIdx">00</b> / <span id="hTot">11</span> · <span id="hName">Liftoff</span></span></div>
+    <div id="cap" aria-live="polite"></div>
+    <div id="edHint" hidden>Editing · click any text to change it · changes save for everyone</div>
+    <div id="count"></div>
+    <div class="hud-bot">
+      <div class="track" id="track"><i id="fill"></i></div>
+      <span id="edStatus" aria-live="polite"></span>
+      <div class="btns">
+        <button id="bEdit" type="button" aria-pressed="false" hidden>Edit text</button>
+        <button id="bRestore" type="button" hidden>Restore original</button>
+        <button id="bPrev" type="button" aria-label="Previous slide">←</button>
+        <button id="bNext" type="button" aria-label="Next slide">→</button>
+        <button id="bSnd" type="button" aria-label="Toggle sound">Sound on</button>
+        <button id="bNotes" type="button" aria-label="Toggle speaker notes">Notes</button>
+        <button id="bFs" type="button" aria-label="Fullscreen">Full</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="bar" id="barT"></div><div class="bar" id="barB"></div>
+<div id="notes" hidden><span class="tag">Speaker notes · N to hide</span><div id="notesTxt"></div></div>
+
+<script>
+(()=>{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const stage=$('#stage'),hud=$('#hud'),world=$('#world'),sky=$('#sky'),fx=$('#fx');
+const sctx=sky.getContext('2d'),ctx=fx.getContext('2d');
+const slides=$$('.slide'),N=slides.length;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W=0,H=0,S=1,L=0,T=0,cur=0;
+
+/* ---------- rocket art ---------- */
+function rocketSVG(part,legs,soot){
+  let s='';
+  const defs=`<defs><linearGradient id="b" x1="0" x2="1"><stop offset="0" stop-color="#b8bcc3"/><stop offset=".32" stop-color="#ffffff"/><stop offset=".68" stop-color="#e7e9ec"/><stop offset="1" stop-color="#8d939b"/></linearGradient><linearGradient id="k" x1="0" x2="1"><stop offset="0" stop-color="#16181b"/><stop offset=".4" stop-color="#3a3e44"/><stop offset="1" stop-color="#0b0c0d"/></linearGradient><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2420" stop-opacity="0"/><stop offset=".35" stop-color="#3a322b" stop-opacity=".35"/><stop offset=".8" stop-color="#1e1a17" stop-opacity=".75"/><stop offset="1" stop-color="#0e0c0b" stop-opacity=".9"/></linearGradient></defs>`;
+  if(part!=='booster'){
+    s+=`<path d="M20 0 C31 18 38 48 38 80 L38 112 L2 112 L2 80 C2 48 9 18 20 0Z" fill="url(#b)"/><line x1="20" y1="6" x2="20" y2="112" stroke="#aeb3ba" stroke-width=".5"/><path d="M2 112 L38 112 L35 122 L5 122Z" fill="url(#b)"/><rect x="5" y="122" width="30" height="108" fill="url(#b)"/><rect x="5" y="150" width="30" height="1.2" fill="#9aa0a8"/>`;
+    if(part==='upper') s+=`<rect x="11" y="226" width="18" height="6" fill="#26292d"/><path d="M14 232 L26 232 L32 268 L8 268Z" fill="url(#k)"/>`;
+  }
+  if(part!=='upper'){
+    s+=`<rect x="5" y="230" width="30" height="46" fill="url(#k)"/>`;
+    s+= part==='booster'&&soot ? `<rect x="-5" y="238" width="10" height="9" fill="#2a2c30"/><rect x="35" y="238" width="10" height="9" fill="#2a2c30"/>` : `<rect x="1" y="238" width="4" height="9" fill="#2a2c30"/><rect x="35" y="238" width="4" height="9" fill="#2a2c30"/>`;
+    s+=`<rect x="5" y="276" width="30" height="446" fill="url(#b)"/>`;
+    if(soot) s+=`<rect x="5" y="276" width="30" height="446" fill="url(#s)"/><rect x="5" y="230" width="30" height="20" fill="#000" opacity=".25"/>`;
+    if(legs) s+=`<path d="M8 636 L-24 758" stroke="#2b2d31" stroke-width="4.5"/><path d="M8 700 L-15 722" stroke="#3a3d42" stroke-width="2"/><rect x="-30" y="756" width="12" height="4" fill="#2b2d31"/><path d="M32 636 L64 758" stroke="#2b2d31" stroke-width="4.5"/><path d="M32 700 L55 722" stroke="#3a3d42" stroke-width="2"/><rect x="58" y="756" width="12" height="4" fill="#2b2d31"/>`;
+    else s+=`<rect x="5" y="626" width="4" height="94" fill="#2b2d31"/><rect x="31" y="626" width="4" height="94" fill="#2b2d31"/>`;
+    s+=`<path d="M5 722 L35 722 L33 740 L7 740Z" fill="#1b1d20"/><path d="M8 740 L14 740 L15.5 760 L6.5 760Z" fill="url(#k)"/><path d="M17 740 L23 740 L24.5 760 L15.5 760Z" fill="url(#k)"/><path d="M26 740 L32 740 L33.5 760 L24.5 760Z" fill="url(#k)"/>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="1560" viewBox="-30 0 100 780">${defs}${s}</svg>`;
+}
+const URI={};
+for(const [k,a] of Object.entries({full:['full',0,0],upper:['upper',0,0],booster:['booster',0,0],soot:['booster',0,1],legs:['booster',1,1]})) URI[k]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(rocketSVG(...a));
+const IMG={};for(const k in URI){IMG[k]=new Image();IMG[k].src=URI[k]}
+/* DOM rockets: crop away the empty viewBox margins via object-fit */
+$$('img[data-rocket]').forEach(im=>{const k=im.dataset.rocket;im.src=URI[k];const h=parseFloat(im.style.height);im.style.width=(h*100/780)+'px';if(k==='legs'){im.style.objectFit='cover';im.style.objectPosition='bottom';im.style.width=(h*100/530)+'px';im.style.height=h+'px';im.style.aspectRatio='auto';im.style.objectFit='cover'}});
+
+/* ---------- layout ---------- */
+function fit(){
+  const dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
+  for(const c of [sky,fx]){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.getContext('2d').setTransform(dpr,0,0,dpr,0,0)}
+  S=Math.min(W/1920,H/1080);L=W/2-960*S;T=H/2-540*S;
+  const tf=`translate(-50%,-50%) scale(${S})`;stage.style.transform=tf;hud.style.transform=tf;
+}
+const vx=x=>L+x*S, vy=y=>T+y*S, RS=()=>880*S/780;
+addEventListener('resize',fit);fit();
+
+/* ---------- particles ---------- */
+function sprite(r,g,b,soft){const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');const gr=x.createRadialGradient(64,64,0,64,64,64);gr.addColorStop(0,`rgba(${r},${g},${b},1)`);gr.addColorStop(soft,`rgba(${r},${g},${b},.55)`);gr.addColorStop(1,`rgba(${r},${g},${b},0)`);x.fillStyle=gr;x.fillRect(0,0,128,128);return c}
+const SPR={smokeL:sprite(232,231,228,.45),smokeD:sprite(140,146,156,.45),dust:sprite(168,150,128,.45),hot:sprite(255,248,232,.3),org:sprite(255,124,48,.38),blue:sprite(140,176,255,.35),glow:sprite(255,160,80,.12),glowB:sprite(150,185,255,.12),puff:sprite(255,255,255,.3)};
+let P=[],glows=[],actors=[],flashA=0,flashC='255,255,255',shake=0,warp=0,climb=0;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+function add(o){if(P.length>2400)return;o.age=0;o.drag??=.98;o.gr??=0;o.a??=1;o.rise??=0;P.push(o)}
+function upd(dt){for(let i=P.length-1;i>=0;i--){const p=P[i];p.age+=dt;if(p.age>=p.life){P[i]=P[P.length-1];P.pop();continue}
+  const d=Math.pow(p.drag,dt*60);p.vx*=d;p.vy*=d;p.vy-=p.rise*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.r+=p.gr*dt;
+  if(p.floor!=null&&p.y>p.floor&&p.vy>0){p.y=p.floor;const s=p.vy;p.vy=-s*.06;p.vx+=(p.vx>=0?1:-1)*s*(.7+Math.random()*.6)}}}
+function drawP(layer){for(const p of P){const l=p.add?1:p.front?2:0;if(l!==layer)continue;const f=p.age/p.life;let a=p.a*Math.min(1,p.age/(p.fin||.06));const h=p.hold||0;if(f>h)a*=Math.pow((1-f)/(1-h),p.fo||1.3);if(a<.004)continue;ctx.globalAlpha=Math.min(1,a);const s=(p.spr2&&f>p.sw)?p.spr2:p.spr;ctx.drawImage(s,p.x-p.r,p.y-p.r,p.r*2,p.r*2)}ctx.globalAlpha=1}
+
+function engine(x,y,dt,o={}){
+  const pw=o.power??1,len=o.len??1,k=dt*60,dir=o.dir??1,sm=o.smoke??1;
+  const nf=Math.ceil(8*pw*k);
+  for(let i=0;i<nf;i++){const v=rnd(650,1150)*S*len;add({x:x+rnd(-8,8)*S*pw,y:y+rnd(0,8)*S,vx:rnd(-.5,.5)*v*(o.spread??.16),vy:v*dir+(o.trail||0)*.3,r:rnd(9,19)*S*pw,gr:70*S,life:rnd(.09,.24)*len,spr:SPR.hot,spr2:o.blue?SPR.blue:SPR.org,sw:.28,add:1,a:.85,drag:.99})}
+  let ns=0;const exp=sm*k*1.8;ns=Math.floor(exp)+(Math.random()<exp%1?1:0);
+  for(let i=0;i<ns;i++){const v=rnd(220,600)*S*dir;add({x:x+rnd(-10,10)*S,y:y+rnd(30,60)*S*len,vx:rnd(-.5,.5)*v*.55+(o.vxw||0),vy:v+(o.trail||0),r:rnd(18,34)*S,gr:rnd(80,170)*S,life:rnd(1.6,3.4),spr:Math.random()<.68?SPR.smokeL:SPR.smokeD,a:.3,drag:.965,rise:8*S,floor:o.floor??null,fin:.12,fo:1.4})}
+  glows.push({x,y:y+34*S*len,r:190*S*pw*len,a:.6*pw,b:o.blue});
+}
+function groundCloud(x,y,dt,rate,dust){const n=Math.floor(rate*dt*60+Math.random());for(let i=0;i<n;i++){const s=Math.random()<.5?-1:1;add({x:x+rnd(-50,50)*S,y:y-rnd(0,30)*S,vx:s*rnd(250,1400)*S,vy:-rnd(10,140)*S,r:rnd(30,60)*S,gr:rnd(120,220)*S,life:rnd(2.4,3.8),spr:dust?(Math.random()<.6?SPR.dust:SPR.smokeD):(Math.random()<.7?SPR.smokeL:SPR.smokeD),a:.5,drag:.955,rise:18*S,front:1,fin:.1,hold:.15,fo:1.3})}}
+function bankRow(yc,o){const r=300*S,step=r*.6;for(let x=-r*.3;x<W+r*.4;x+=step){add({x:x+rnd(-.25,.25)*step,y:yc+rnd(-.2,.2)*r,vx:rnd(-50,50)*S,vy:(o.vy||-120)*S*rnd(.6,1.4),r:r*rnd(.85,1.2),gr:55*S,life:rnd(2.8,3.4),spr:o.dust?(Math.random()<.55?SPR.dust:SPR.smokeL):(Math.random()<.82?SPR.smokeL:SPR.smokeD),a:.96,fin:.3,hold:.33,fo:1.1,drag:.985,front:1})}}
+function bank(c,at,o={}){const rows=Math.ceil(H/(165*S))+2;for(let k=0;k<rows;k++){const y=H+140*S-k*(H+280*S)/(rows-1);sched(c,at+k*.045,()=>bankRow(y,o))}}
+function vent(x,base,R,rate){if(RM)return;if(Math.random()<rate){const sd=Math.random()<.5?-1:1;add({x:x+sd*15*R,y:base-rnd(420,560)*R,vx:sd*rnd(20,60)*S,vy:rnd(-10,10)*S,r:6*S,gr:28*S,life:rnd(2,3.4),spr:SPR.smokeL,a:.22,drag:.99,rise:14*S,fin:.4})}}
+
+function drawActor(a){const R=a.R;if(!a.img.complete)return;ctx.save();ctx.globalAlpha=a.alpha??1;ctx.translate(a.x,a.base-380*R);if(a.rot)ctx.rotate(a.rot);ctx.drawImage(a.img,-50*R,-380*R,100*R,780*R);ctx.restore()}
+
+/* ---------- starfield ---------- */
+const stars=Array.from({length:560},()=>({x:rnd(-1.6,1.6),y:rnd(-1,1),z:rnd(.08,1),b:Math.random()}));
+function drawSky(dt){
+  sctx.fillStyle='#000';sctx.fillRect(0,0,W,H);
+  const cx=W/2,cy=H/2,F=Math.max(W,H)*.5,zs=.012+warp*1.5,dy=climb*dt*.55;
+  for(const s of stars){
+    const ox=cx+s.x/s.z*F,oy=cy+s.y/s.z*F;
+    s.z-=zs*dt;s.y+=dy*s.z;
+    if(s.z<.04){s.z=1;s.x=rnd(-1.6,1.6);s.y=rnd(-1,1);continue}
+    const px=cx+s.x/s.z*F,py=cy+s.y/s.z*F;
+    if(py>H+40){s.y=-(H/2+30)/F*s.z;continue} if(py<-40){s.y=(H/2+30)/F*s.z;continue}
+    if(px<-40||px>W+40){s.z=1;s.x=rnd(-1.6,1.6);s.y=rnd(-1,1);continue}
+    const a=(.25+.75*s.b)*Math.min(1,(1-s.z)*1.6),w=Math.max(.6,(1.6-s.z)*1.1);
+    sctx.strokeStyle=`rgba(225,235,255,${a})`;sctx.lineWidth=w;sctx.lineCap='round';
+    const sx=warp>.05||Math.abs(climb)>.05;
+    sctx.beginPath();sctx.moveTo(sx?ox:px-.01,sx?oy:py);sctx.lineTo(px,py);sctx.stroke();
+  }
+}
+
+/* ---------- audio ---------- */
+let AC=null,NB=null,WB=null,MG=null,muted=false;
+function initAudio(){if(AC){AC.state==='suspended'&&AC.resume();return}try{AC=new (window.AudioContext||window.webkitAudioContext)();const n=AC.sampleRate*3;NB=AC.createBuffer(1,n,AC.sampleRate);WB=AC.createBuffer(1,n,AC.sampleRate);const d=NB.getChannelData(0),w=WB.getChannelData(0);let l=0;for(let i=0;i<n;i++){const r=Math.random()*2-1;w[i]=r;l=(l+.02*r)/1.02;d[i]=l*3.5}MG=AC.createGain();MG.gain.value=.7;MG.connect(AC.destination)}catch(e){AC=null}}
+function noise(dur,o){if(!AC||muted)return;const t=AC.currentTime,s=AC.createBufferSource();s.buffer=o.w?WB:NB;s.loop=true;const f=AC.createBiquadFilter();f.type=o.type||'lowpass';f.frequency.setValueAtTime(o.f,t);if(o.f2)f.frequency.exponentialRampToValueAtTime(o.f2,t+dur);f.Q.value=o.q??.7;const g=AC.createGain(),pk=o.peak??.6,at=o.att??.2,rl=o.rel??1;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(pk,t+at);g.gain.setValueAtTime(pk,t+Math.max(at,dur-rl));g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(f).connect(g).connect(MG);s.start(t);s.stop(t+dur+.05)}
+function sfx(k){if(!AC||muted)return;
+  if(k==='launch'){noise(4.2,{f:150,peak:1,att:.6,rel:2});noise(3.6,{w:1,type:'bandpass',f:650,q:.5,peak:.12,att:.4,rel:1.6})}
+  if(k==='sep'){noise(.45,{f:500,peak:.6,att:.01,rel:.4});noise(2.2,{w:1,type:'bandpass',f:500,f2:2600,q:.8,peak:.16,att:.3,rel:1.2})}
+  if(k==='warp'){noise(1.5,{w:1,type:'bandpass',f:260,f2:3600,q:1.3,peak:.22,att:.65,rel:.7})}
+  if(k==='land'){noise(1.4,{f:170,peak:.8,att:.3,rel:.5})}
+  if(k==='boom'){noise(2,{f:95,peak:1,att:.01,rel:1.8})}
+  if(k==='tick'){noise(.12,{w:1,type:'highpass',f:2500,peak:.12,att:.005,rel:.1})}}
+
+/* ---------- HUD ---------- */
+const cap=$('#cap'),cnt=$('#count');let capTimer=null;
+function setCap(t){clearInterval(capTimer);cap.textContent='';if(!t)return;let i=0;capTimer=setInterval(()=>{cap.textContent=t.slice(0,++i);if(i>=t.length)clearInterval(capTimer)},28)}
+function count(n){cnt.classList.remove('go');if(n==null)return;cnt.textContent=n;void cnt.offsetWidth;cnt.classList.add('go')}
+function bars(on){document.body.classList.toggle('bars-on',on&&!RM)}
+const track=$('#track');for(let i=0;i<N;i++){const s=document.createElement('s');s.style.left=(i/(N-1)*100)+'%';track.appendChild(s)}
+$('#hTot').textContent=String(N-1).padStart(2,'0');
+function hudUpd(){$('#hIdx').textContent=String(cur).padStart(2,'0');$('#hName').textContent=slides[cur].dataset.name;$('#fill').style.width=(cur/(N-1)*100)+'%';$('#notesTxt').textContent=slides[cur].dataset.notes||''}
+
+/* ---------- slide switching ---------- */
+const waapi=[];
+function anim(el,kf,o){const a=el.animate(kf,o);waapi.push(a);return a}
+function runCounters(sl){sl.querySelectorAll('[data-to]').forEach(el=>{const to=+el.dataset.to,pre=el.dataset.pre||'';const t0=performance.now()+500;const f=now=>{const k=Math.max(0,Math.min(1,(now-t0)/1700));el.textContent=pre+Math.round(to*(1-Math.pow(1-k,4)));if(k<1)requestAnimationFrame(f)};el.textContent=pre+'0';requestAnimationFrame(f)})}
+function swapTo(i,delay=0){
+  waapi.splice(0).forEach(a=>a.cancel());
+  slides.forEach((s,k)=>{s.classList.toggle('active',k===i);s.classList.remove('in')});
+  cur=i;hudUpd();
+  const go=()=>{if(cur!==i)return;void slides[i].offsetWidth;slides[i].classList.add('in');runCounters(slides[i])};
+  delay?setTimeout(go,delay):go();
+}
+const PAD_X=1500,PAD_Y=1000;
+function idle(i){const R=RS();if(i===0)return[{img:IMG.full,x:vx(PAD_X),base:vy(PAD_Y),R}];if(i===10)return[{img:IMG.legs,x:vx(PAD_X),base:vy(PAD_Y),R}];return[]}
+
+/* ---------- transitions ---------- */
+let tr=null;
+function sched(c,at,fn){c.ev.push({at,fn})}
+const ease3=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3);
+const TR={
+ launch:{
+  init(c){const R=RS();c.fromPad=c.from===0;c.o=c.fromPad?1.95:0;c.x=c.fromPad?vx(PAD_X):W/2;c.b0=c.fromPad?vy(PAD_Y):H+760*R;c.dur=c.o+3.3;c.swapAt=c.o+1.72;c.reveal=650;bank(c,c.o+1.08,{vy:-150});
+    sched(c,c.o+.1,()=>anim(slides[c.from],[{transform:'none',filter:'none'},{transform:'translateY(40px) scale(.985)',filter:'blur(6px) brightness(1.4)'}],{duration:1500,easing:'ease-in',fill:'forwards'}));
+    if(c.fromPad){sched(c,0,()=>{count(3);sfx('tick')});sched(c,.65,()=>{count(2);sfx('tick')});sched(c,1.3,()=>{count(1);sfx('tick')})}},
+  frame(t,dt,c){const R=RS(),u=t-c.o;
+    if(u<0){actors=idle(0);vent(c.x,c.b0,R,dt*30);const cl='T-'+Math.max(1,Math.ceil(-u/0.65));if(c.cl!==cl){c.cl=cl;setCap(cl)}shake=1.2*S;return}
+    if(!c.ign){c.ign=1;setCap('IGNITION');sfx('launch')}
+    const lift=c.fromPad?.6:0,tt=Math.max(0,u-lift);
+    const base=c.fromPad?c.b0-H*2.8*Math.pow(tt/1.9,2.4):c.b0-(H+760*R+120*S)*Math.pow(tt/1.45,1.7);
+    actors=[{img:IMG.full,x:c.x,base,R}];
+    if(tt>0&&!c.lo){c.lo=1;setCap('LIFTOFF')}
+    if(base>-300*S&&base-760*R<H+300*S)engine(c.x,base,dt,{power:c.fromPad&&tt===0?.75+u*.6:1.15,floor:c.fromPad?c.b0+14*S:null,smoke:c.fromPad?2.2:1.3,trail:c.fromPad?0:240*S});
+    if(c.fromPad&&u<1.4)groundCloud(c.x,c.b0,dt,u<lift?3:4.5,false);
+    shake=c.fromPad?(u<lift?(3+u*16)*S:Math.max(2,15*(1-(tt-.9)/1.2))*S):Math.max(0,7*(1-tt/1.6))*S;
+  }},
+ sep:{
+  init(c){c.R=RS()*.95;c.x=W/2;c.bc=H/2+380*c.R;c.b0=H+760*c.R+40*S;c.dur=3.0;c.swapAt=1.47;c.reveal=250;setCap('ASCENT');
+    sched(c,.25,()=>anim(slides[c.from],[{transform:'none',filter:'none',opacity:1},{transform:'translateY(520px)',filter:'blur(18px)',opacity:0}],{duration:1250,easing:'cubic-bezier(.5,0,.9,.6)',fill:'forwards'}));sfx('launch')},
+  frame(t,dt,c){const R=c.R;climb=t<1.7?1.5:Math.max(0,1.5*(1-(t-1.7)/1.2));
+    if(t<.95){const base=c.b0+(c.bc-c.b0)*ease3(t/.7);c.base=base;actors=[{img:IMG.full,x:c.x,base,R}];if(t<.75)engine(c.x,base,dt,{power:1,smoke:.8,trail:600*S});else if(!c.meco){c.meco=1;setCap('MECO')}shake=t<.75?4*S:0;}
+    else{const s=t-.95;
+      if(!c.sp){c.sp=1;setCap('STAGE SEPARATION');sfx('sep');const iy=c.base-760*R+232*R;for(let i=0;i<40;i++){const a=rnd(0,Math.PI*2),v=rnd(80,420)*S;add({x:c.x+Math.cos(a)*20*R,y:iy,vx:Math.cos(a)*v,vy:Math.sin(a)*v*.4,r:rnd(4,10)*S,gr:60*S,life:rnd(.5,1.2),spr:SPR.puff,a:.55,drag:.94})}}
+      const ub=c.base-(s<.22?36*S*s:8*S+H*1.9*Math.pow((s-.22)/1.1,2.2));
+      const bb=c.base+H*1.15*Math.pow(s/1.6,1.7);
+      actors=[{img:IMG.booster,x:c.x-s*26*S,base:bb,R,rot:-s*.55},{img:IMG.upper,x:c.x,base:ub,R}];
+      if(s>.22){if(!c.mv){c.mv=1;setCap('SECOND STAGE IGNITION')}engine(c.x,ub-760*R+268*R,dt,{power:.85,len:1.6,blue:1,smoke:.3,trail:600*S,spread:.25})}
+      if(s<1.4&&Math.random()<dt*14){const top=bb-760*R+232*R;add({x:c.x-s*26*S+(Math.random()<.5?-1:1)*16*R,y:top,vx:rnd(-160,160)*S,vy:rnd(-60,60)*S,r:5*S,gr:40*S,life:.8,spr:SPR.puff,a:.5,drag:.95})}
+    }
+    flashC='210,226,255';flashA=t>1.17&&t<2.3?(t<1.47?(t-1.17)/.3:Math.max(0,1-(t-1.47)/.8))*.95:0;
+  }},
+ warp:{
+  init(c){c.dur=1.9;c.swapAt=.78;c.reveal=0;c.fa=idle(c.from);sfx('warp');
+    anim(slides[c.from],[{transform:'scale(1)',filter:'blur(0px)',opacity:1},{transform:'scale(2.3)',filter:'blur(26px)',opacity:0}],{duration:820,easing:'cubic-bezier(.6,0,.9,.4)',fill:'forwards'});setCap('→ '+slides[c.to].dataset.name)},
+  onSwap(c){anim(slides[c.to],[{transform:'scale(.55)',filter:'blur(22px)',opacity:0},{transform:'scale(1)',filter:'blur(0px)',opacity:1}],{duration:1100,easing:'cubic-bezier(.12,.8,.2,1)'})},
+  frame(t,dt,c){warp=t<.78?ease3(t/.78):Math.max(0,1-(t-.78)/1);actors=c.fa.map(a=>({...a,alpha:Math.max(0,1-t/.5)}));flashC='220,232,255';flashA=Math.max(0,1-Math.abs(t-.78)/.2)*.55}},
+ land:{
+  init(c){c.R=RS();c.x=vx(PAD_X);c.g=vy(PAD_Y);c.dur=4.0;c.swapAt=2.85;c.reveal=500;c.td=2.2;setCap('ENTRY');
+    anim(slides[c.from],[{opacity:1,transform:'none'},{opacity:.12,transform:'translateY(-70px)'}],{duration:1000,easing:'ease-out',fill:'forwards'});bank(c,c.td+.2,{vy:-90,dust:true})},
+  frame(t,dt,c){const R=c.R;climb=t<c.td?-.5*(1-t/c.td):0;
+    const start=-80*S,base=start+(c.g-start)*ease3(t/c.td);const legs=t>1.5;
+    actors=[{img:legs?IMG.legs:IMG.soot,x:c.x,base,R}];
+    if(t>.95&&t<c.td+.04){if(!c.lb){c.lb=1;setCap('LANDING BURN');sfx('land')}engine(c.x,base,dt,{power:.9,smoke:1.7,floor:c.g+12*S})}
+    if(legs&&!c.lg){c.lg=1;setCap('LANDING LEGS DEPLOYED')}
+    if(t>=c.td&&!c.tdn){c.tdn=1;setCap('TOUCHDOWN');sfx('boom');groundCloud(c.x,c.g,1/60,90,true)}
+    if(t>=c.td&&t<c.td+.6)groundCloud(c.x,c.g,dt,5,true);
+    shake=t<c.td?(t>.95?3*S:0):Math.max(0,28*(1-(t-c.td)/1.1))*S;
+  }}
+};
+const PLAN=['launch','sep','warp','launch','warp','sep','launch','warp','sep','land','warp'];
+
+function go(d){
+  if(tr)return;const to=cur+d;if(to<0||to>=N)return;initAudio();
+  if(d<0||RM){const from=cur;anim(slides[from],[{opacity:1,filter:'blur(0px)'},{opacity:0,filter:'blur(10px)'}],{duration:RM?200:380,fill:'forwards'}).onfinish=()=>swapTo(to);return}
+  const def=TR[PLAN[cur]];const c={from:cur,to,ev:[],t:0,def,dur:def.dur,swapAt:def.swapAt,reveal:0};tr=c;bars(true);def.init(c);
+}
+function stepTr(dt){const c=tr;c.t+=dt;for(const e of c.ev)if(!e.done&&c.t>=e.at){e.done=1;e.fn()}
+  c.def.frame(c.t,dt,c);
+  if(!c.sw&&c.t>=c.swapAt){c.sw=1;swapTo(c.to,c.reveal);c.def.onSwap&&c.def.onSwap(c)}
+  if(c.t>=c.dur){tr=null;bars(false);setTimeout(()=>{if(!tr)setCap('')},900);count(null);warp=0;climb=0;flashA=0}}
+
+/* ---------- main loop ---------- */
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;glows=[];
+  if(tr)stepTr(dt);else{actors=idle(cur);if(actors[0])vent(actors[0].x,actors[0].base,actors[0].R,dt*(cur===0?4:2));shake*=Math.pow(.002,dt)}
+  upd(dt);drawSky(dt);
+  ctx.clearRect(0,0,W,H);
+  drawP(0);
+  for(const a of actors)drawActor(a);
+  ctx.globalCompositeOperation='lighter';drawP(1);
+  for(const g of glows){ctx.globalAlpha=g.a;ctx.drawImage(g.b?SPR.glowB:SPR.glow,g.x-g.r,g.y-g.r,g.r*2,g.r*2)}
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+  drawP(2);
+  if(flashA>0){ctx.fillStyle=`rgba(${flashC},${flashA})`;ctx.fillRect(0,0,W,H)}
+  world.style.transform=shake>.3?`translate(${rnd(-1,1)*shake}px,${rnd(-1,1)*shake}px)`:'';
+  requestAnimationFrame(loop);
+}
+
+/* ---------- input ---------- */
+addEventListener('keydown',e=>{
+  if(e.target.isContentEditable){if(e.key==='Escape')e.target.blur();return}
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=e.key;
+  if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(k)){e.preventDefault();go(1)}
+  else if(['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)){e.preventDefault();go(-1)}
+  else if(k==='Home'&&!tr){swapTo(0)}
+  else if(k==='n'||k==='N')toggleNotes();
+  else if(k==='m'||k==='M')toggleSnd();
+  else if(k==='f'||k==='F')toggleFs();
+});
+stage.addEventListener('click',e=>{if(document.body.classList.contains('editing')||e.target.closest('a,button'))return;go(1)});
+let tx=null;addEventListener('touchstart',e=>{tx=e.touches[0].clientX},{passive:true});addEventListener('touchend',e=>{if(tx==null)return;const d=e.changedTouches[0].clientX-tx;if(Math.abs(d)>50)go(d<0?1:-1);tx=null});
+$('#bPrev').onclick=()=>go(-1);$('#bNext').onclick=()=>go(1);
+function toggleSnd(){muted=!muted;$('#bSnd').textContent=muted?'Sound off':'Sound on'}
+function toggleNotes(){$('#notes').hidden=!$('#notes').hidden}
+function toggleFs(){try{if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}}
+$('#bSnd').onclick=()=>{initAudio();toggleSnd()};$('#bNotes').onclick=toggleNotes;$('#bFs').onclick=toggleFs;
+
+/* anatomy hover */
+const anat=$('#anat');
+$$('.lab').forEach(l=>{l.addEventListener('mouseenter',()=>{anat.classList.add('hover');anat.querySelectorAll(`[data-k="${l.dataset.k}"]`).forEach(s=>s.classList.add('hl'))});l.addEventListener('mouseleave',()=>{anat.classList.remove('hover');anat.querySelectorAll('.hl').forEach(s=>s.classList.remove('hl'))})});
+
+/* ---------- shared text editing (db) ---------- */
+const SEL='.eb,.ttl,.lede,.p,.k,.tag,.team,.meta,.blink,ul.l li,.cmp th,.cmp td,.cite p,.big,.node .cap';
+const ORIG={},LIVE={},chain={};
+slides.forEach((s,i)=>{let n=0;s.querySelectorAll(SEL).forEach(el=>{if(el.parentElement.closest(SEL))return;const k='s'+i+'-'+(n++);el.dataset.e=k;ORIG[k]=el.innerHTML})});
+slides.forEach((s,i)=>{ORIG['n'+i]=s.dataset.notes||''});
+const KEEP_CLS=['tag','num'];
+function walk(src,dst){for(const n of src.childNodes){
+  if(n.nodeType===3){dst.appendChild(document.createTextNode(n.nodeValue));continue}
+  if(n.nodeType!==1)continue;const tag=n.tagName.toLowerCase();
+  if(tag==='br'){dst.appendChild(document.createElement('br'))}
+  else if(['b','i','strong','em','small','span'].includes(tag)){const e=document.createElement(tag);const c=[...n.classList].filter(x=>KEEP_CLS.includes(x));if(c.length)e.className=c.join(' ');walk(n,e);dst.appendChild(e)}
+  else if(tag==='a'){const h=n.getAttribute('href')||'';if(/^https:\/\//i.test(h)){const e=document.createElement('a');e.href=h;e.target='_blank';e.rel='noopener';walk(n,e);dst.appendChild(e)}else walk(n,dst)}
+  else if(tag==='div'||tag==='p'){if(dst.childNodes.length)dst.appendChild(document.createElement('br'));walk(n,dst)}
+  else if(tag!=='script'&&tag!=='style')walk(n,dst)}}
+function clean(html){const t=document.createElement('template');t.innerHTML=String(html).slice(0,6000);const out=document.createElement('div');walk(t.content,out);return out.innerHTML}
+const elFor=k=>document.querySelector(`[data-e="${k}"]`);
+const notesTxt=$('#notesTxt'),edStatus=$('#edStatus'),bEdit=$('#bEdit'),bRestore=$('#bRestore');
+function status(t,on){edStatus.textContent=t;edStatus.classList.toggle('on',!!on)}
+function applyKey(k,html){
+  if(k[0]==='n'){const i=+k.slice(1);if(!slides[i])return;slides[i].dataset.notes=html==null?ORIG[k]:String(html).slice(0,4000);if(i===cur&&document.activeElement!==notesTxt)notesTxt.textContent=slides[i].dataset.notes;return}
+  const el=elFor(k);if(!el||document.activeElement===el)return;
+  el.innerHTML=html==null?ORIG[k]:clean(html);
+}
+let db=null,readOnly=false,lastFocus=null;
+function currentHTML(el){return el===notesTxt?notesTxt.textContent.trim():clean(el.innerHTML).trim()}
+function keyOf(el){return el===notesTxt?'n'+cur:el.dataset.e}
+function save(el){
+  if(!db||readOnly)return;const k=keyOf(el);if(!k)return;const html=currentHTML(el);
+  const prev=LIVE[k]!==undefined?LIVE[k]:(k[0]==='n'?ORIG[k]:clean(ORIG[k]).trim());
+  if(html===prev)return;LIVE[k]=html;status('Saving…',1);
+  chain[k]=(chain[k]||Promise.resolve()).then(()=>db.collection('text').doc(k).set({html,at:Date.now()})).then(()=>status('Saved for everyone',1),e=>{
+    delete LIVE[k];revert(el,k);
+    if(e&&(e.code==='invalid_argument'||e.code==='not_granted'||e.code==='revoked')){readOnly=true;setEditing(false);bEdit.hidden=true;banner('Your change was not saved. Your account can only view this deck. Ask the owner to invite you by email as an Editor.')}
+    else if(e&&e.code==='quota_exceeded')banner('Your change was not saved: storage is full.');
+    else banner('Your change was not saved (connection problem). Try typing it again.');});
+}
+function revert(el,k){if(document.activeElement===el)el.blur();if(el===notesTxt){const v=LIVE[k]??ORIG[k];notesTxt.textContent=v;slides[cur].dataset.notes=v}else el.innerHTML=LIVE[k]??ORIG[k]}
+function banner(t){const h=$('#edHint');h.textContent=t;h.hidden=false;h.classList.add('err');status('Not saved')}
+const typing={};
+document.addEventListener('input',e=>{const el=e.target;if(!el.isContentEditable)return;const t=el.closest('[data-e]')||(el===notesTxt?el:null);if(!t)return;const k=keyOf(t);clearTimeout(typing[k]);status('Editing…',1);typing[k]=setTimeout(()=>save(t),900)});
+function restore(el){
+  if(!db||readOnly||!el)return;const k=keyOf(el);if(!k)return;
+  if(el===notesTxt){notesTxt.textContent=ORIG[k];slides[cur].dataset.notes=ORIG[k]}else el.innerHTML=ORIG[k];
+  delete LIVE[k];status('Restoring…',1);
+  chain[k]=(chain[k]||Promise.resolve()).then(()=>db.collection('text').doc(k).delete()).then(()=>status('Original restored',1),()=>status('Couldn’t restore · try again'));
+}
+function setEditing(on){
+  document.body.classList.toggle('editing',on);bEdit.setAttribute('aria-pressed',on);bEdit.textContent=on?'Done editing':'Edit text';
+  bRestore.hidden=!on;const h=$('#edHint');if(on||!h.classList.contains('err')){h.classList.remove('err');h.textContent='Editing · click any text to change it · changes save for everyone';h.hidden=!on}
+  $$('[data-e]').forEach(el=>{if(on)el.setAttribute('contenteditable','true');else el.removeAttribute('contenteditable')});
+  if(on){notesTxt.setAttribute('contenteditable','plaintext-only');$('#notes').hidden=false}else{notesTxt.removeAttribute('contenteditable');document.activeElement?.blur?.()}
+}
+document.addEventListener('focusout',e=>{const el=e.target;if(el.isContentEditable&&(el.dataset.e||el===notesTxt)){lastFocus=el;save(el)}});
+document.addEventListener('focusin',e=>{const el=e.target;if(el.isContentEditable&&(el.dataset.e||el===notesTxt))lastFocus=el});
+document.addEventListener('paste',e=>{if(!e.target.closest?.('[contenteditable]'))return;e.preventDefault();const t=(e.clipboardData||window.clipboardData).getData('text/plain');document.execCommand('insertText',false,t)});
+bEdit.onclick=()=>setEditing(!document.body.classList.contains('editing'));
+bRestore.addEventListener('mousedown',e=>e.preventDefault());
+bRestore.onclick=()=>{if(lastFocus)restore(lastFocus);else status('Click a piece of text first',1)};
+(async()=>{
+  try{
+    const c=window.claude;if(!c||!c.use)return;
+    db=await c.use('db');if(!db)return;
+    const user=await c.use('user');
+    let can=null;try{can=user?await user.can('data.write'):null}catch(e){}
+    if(can===false){readOnly=true}else bEdit.hidden=false;
+    let loaded=false;const timer=setTimeout(()=>{if(!loaded)status('Saved edits can’t be reached yet')},10000);
+    db.collection('text').onSnapshot(snap=>{
+      if(!snap.metadata.fromCache){loaded=true;clearTimeout(timer);if(!/Sav|Edit|Not/.test(edStatus.textContent))status('Live · '+snap.size+' shared edit'+(snap.size===1?'':'s'))}
+      for(const ch of snap.docChanges()){const k=ch.doc.id;
+        if(ch.type==='removed'){delete LIVE[k];applyKey(k,null)}
+        else{const d=ch.doc.data()||{};if(typeof d.html!=='string')continue;LIVE[k]=k[0]==='n'?d.html:clean(d.html).trim();applyKey(k,d.html)}}
+    },()=>{loaded=true;clearTimeout(timer);status('Saved edits unavailable right now')});
+  }catch(e){}
+})();
+
+const hm=/^#s(\d+)$/.exec(location.hash);swapTo(hm?Math.min(N-1,+hm[1]):0);addEventListener('hashchange',()=>{const m=/^#s(\d+)$/.exec(location.hash);if(m&&!tr)swapTo(Math.min(N-1,+m[1]))});requestAnimationFrame(loop);
+})();
+</script>
+
+</body>
+</html>
