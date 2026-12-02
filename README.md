@@ -1,3 +1,11 @@
+# Notes by repository manager (Brandon)
+
+We have entered our second branch and from now on use the URL from the slides instead of from the actions page.
+If you were to use the actions page follow these steps accordingly.
+  1. Click "Actions on the top"
+  2. Click on the newest (top most "pages build and deployment") link.
+  3. Find the word "deploy" and click the link in order to access the website
+
 # SpaceX Reusable Rocket Technology
 
 Engineering Advancement Report: Brandon, Jaylen, William and Krish.
