@@ -27,4 +27,4 @@ Open `index.html` in Chrome, Edge or Safari. You can also turn on GitHub Pages (
 
 Add `#s5` (or another number) to the URL to jump to a slide.
 
-Shared text editing works only in the claude.ai artifact version of the deck. This file shows the original text.
+Shared text editing works only in the claude.ai artifact version of the deck. This file includes the team's text edits as of December 3, 2026.

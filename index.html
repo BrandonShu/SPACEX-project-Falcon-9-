@@ -971,6 +971,49 @@ bRestore.onclick=()=>{if(lastFocus)restore(lastFocus);else status('Click a piece
   }catch(e){}
 })();
 
+/* team's text edits, copied from the shared deck */
+const TEAM_TEXT={
+ "s0-1": "SPACEX\u003cbr>Reusable\u003cbr>Rocket\u003cbr>Technology",
+ "s0-3": "Methodologies in Science and Engineering\u003cbr>Dr. Shah · Period 6",
+ "s0-4": "\u003cbr>",
+ "s1-12": "Reusable ROCKETS",
+ "s1-4": "Wasting a thruster every time a rocket launches is a massive waste of money. Reusing a rocket's parts helps save materials, increase profit, and redirect resources.",
+ "s1-8": "Expendable ROCEKTS",
+ "s10-2": "\u003cb>benefits\u003c/b>Reusing the first stage avoids rebuilding ~75% of the vehicle and lets launch frequency scale.",
+ "s10-3": "\u003cb>costs\u003c/b>Up to 30% of payload, refurbishment between flights, and new failure points.",
+ "s10-4": "\u003cb>questions raised\u003c/b>Emissions, local ecosystems, orbital congestion and planetary protection.",
+ "s2-20": "The section that connects the oxidizer and fuel tanks.",
+ "s2-4": "The protective nose cone that shields the spacecraft from extreme pressure and heat during launch.",
+ "s3-13": "The fairing continues shielding the payload while the spin table steadies it before release.",
+ "s3-15": "Booster COMES home",
+ "s3-16": "Grid fins, landing legs and leftover fuel bring the booster back to a drone ship or land pad.",
+ "s3-4": "The first stage gives the initial thrust, burning fuel along with liquid oxygen.",
+ "s3-7": "When the first stage runs out of fuel, it separates from the rocket's main body.",
+ "s4-1": "What rocket reuse gives back",
+ "s4-10": "\u003cb>Out of the ocean\u003c/b>Reuse keeps hundreds of tons of alloy, carbon composites, and other waste from polluting the ocean.",
+ "s4-11": "\u003cb>Cleaner fuel\u003c/b>Falcon 9 burns utilizes kerosene and liquid oxygen as rocket propellants, cleaner than traditional rockets.",
+ "s4-7": "\u003cb>Lower launch cost\u003c/b>Savings move resources and attention to developing new technology.",
+ "s5-3": "of the vehicle’s manufacturing cost no longer rebuilt for every flight, by reusing Falcon 9's first-stage booster.",
+ "s5-7": "less payload capacity than flying a fully expendable Falcon 9.",
+ "s5-9": "approximate Falcon 9 launch price today, up from around $62–67 million.",
+ "s6-1": "What holds it back",
+ "s6-10": "Expensive hardware modifications and inflation increased Falcon 9's launch price.",
+ "s6-13": "Landing legs and specialized landing components add a huge cost to the overall budget.",
+ "s6-15": "US dollars, in millions",
+ "s6-7": "Every part needs exact measurements, mass and dimensions. One small mistake has the potential to change the whole trajectory.",
+ "s7-1": "The cost we don’t SEE",
+ "s7-10": "Burning massive amounts of propellant creates atmospheric pollution.",
+ "s7-13": "Germs and microbes from Earth on rockets could disrupt or destroy potential alien ecosystems.",
+ "s7-7": "Launch anomalies, static fires and failed landings scatter debris and flames into ecosystems.",
+ "s8-12": "Scales far beyond expendable rockets",
+ "s8-19": "No refurbishment at all",
+ "s8-25": "\u003cspan class=\"tag\">Still limited\u003c/span>Fuel capacity limits longer journeys, in addition to weather's potential to cause miscalculations and misplaced landing pads.",
+ "s8-6": "Removes ~75% of manufacturing cost per flight",
+ "s8-7": "A whole vehicle built every flight",
+ "s8-9": "Up to 30% less due to grid fins, legs, reserve fuel"
+};
+for(const k in TEAM_TEXT)applyKey(k,TEAM_TEXT[k]);
+
 const hm=/^#s(\d+)$/.exec(location.hash);swapTo(hm?Math.min(N-1,+hm[1]):0);addEventListener('hashchange',()=>{const m=/^#s(\d+)$/.exec(location.hash);if(m&&!tr)swapTo(Math.min(N-1,+m[1]))});requestAnimationFrame(loop);
 })();
 </script>
